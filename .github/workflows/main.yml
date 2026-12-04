@@ -64,17 +64,45 @@ jobs:
           else
             echo "ffprobe nahi mila (bot phir bhi chalega)"
           fi
-      - name: Start Cloudflare quick tunnel
+      - name: Start Cloudflare tunnel (429 par auto-retry)
+        env:
+          CF_TUNNEL_TOKEN: ${{ secrets.CF_TUNNEL_TOKEN }}   # optional: named tunnel (429 nahi aata)
+          CF_TUNNEL_URL: ${{ secrets.CF_TUNNEL_URL }}       # optional: named tunnel ka fixed URL, e.g. https://bot.example.com
         run: |
-          curl -L https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -o cloudflared
+          curl -fsSL --retry 5 --retry-delay 3 \
+            https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 \
+            -o cloudflared
           chmod +x cloudflared
-          nohup ./cloudflared tunnel --url http://localhost:8000 > tunnel.log 2>&1 &
-          for i in $(seq 1 30); do
-            URL=$(grep -o 'https://[-a-z0-9]*\.trycloudflare\.com' tunnel.log | head -1)
-            [ -n "$URL" ] && break
-            sleep 2
-          done
+
+          URL=""
+          if [ -n "$CF_TUNNEL_TOKEN" ] && [ -n "$CF_TUNNEL_URL" ]; then
+            # Named tunnel: account wala, rate-limit (429) nahi lagta, URL fixed rehta hai
+            echo "Named tunnel use ho raha hai"
+            nohup ./cloudflared tunnel --no-autoupdate run --token "$CF_TUNNEL_TOKEN" > tunnel.log 2>&1 &
+            sleep 8
+            URL="$CF_TUNNEL_URL"
+          else
+            # Quick tunnel: 429 aaye to backoff ke saath dobara try karo
+            MAX_TRIES=10
+            for attempt in $(seq 1 $MAX_TRIES); do
+              pkill -f "cloudflared tunnel" 2>/dev/null || true
+              : > tunnel.log
+              nohup ./cloudflared tunnel --no-autoupdate --url http://localhost:8000 > tunnel.log 2>&1 &
+              for i in $(seq 1 20); do
+                URL=$(grep -o 'https://[-a-z0-9]*\.trycloudflare\.com' tunnel.log | head -1)
+                [ -n "$URL" ] && break
+                grep -q "429\|provisioning failed\|Error:" tunnel.log && break
+                sleep 2
+              done
+              [ -n "$URL" ] && break
+              WAIT=$(( attempt * 20 + RANDOM % 15 ))
+              echo "Tunnel attempt $attempt/$MAX_TRIES fail (429 / rate limit) - ${WAIT}s baad retry"
+              tail -n 3 tunnel.log
+              sleep $WAIT
+            done
+          fi
           [ -z "$URL" ] && { echo "Tunnel URL nahi mila"; cat tunnel.log; exit 1; }
+          echo "Tunnel URL: $URL"
           echo "ORIGIN_URL=$URL" >> $GITHUB_ENV
           # auto-restart scheduler ka clock: run start time (bot crash-restart par reset nahi hoga)
           echo "RUN_STARTED_AT=$(date +%s)" >> $GITHUB_ENV
