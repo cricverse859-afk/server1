@@ -147,4 +147,6 @@ jobs:
           # ── streaming speed + disk cache ──
           SEG_CHUNKS: "4"                        # ek fetch = 4 x 1MB (pehle 2 tha)
           PREFETCH: "3"                          # ek viewer ke liye 3 segments aage se mangwao
+          STREAM_REQ_TIMEOUT: "8"                # Telegram ka atka chunk 8s baad chhodkar naye connection se dobara (pehle 20s)
           SEG_CACHE_MB: "3000"                   # runner disk par itne MB tak video cache (0 = band)
+          
