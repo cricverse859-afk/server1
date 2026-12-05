@@ -199,7 +199,7 @@ class MediaPool:
             await self._release(st, s, ok)
 
 
-async def fetch_segment(pool: MediaPool, src, seg_offset: int, n_chunks: int, max_resumes: int = 8) -> bytes:
+async def fetch_segment(pool: MediaPool, src, seg_offset: int, n_chunks: int, max_resumes: int = int(os.getenv("TG_MAX_RESUMES", "4"))) -> bytes:
     """n_chunks chunk laata hai; atke/fail ho to naye session par jahan tak aaya wahin se resume."""
     parts: List[bytes] = []
     resumes = 0
