@@ -17,6 +17,7 @@ Agar kuch bhi is raste par unsupported ho to main.py purane stream_media wale ra
 
 import asyncio
 import logging
+import os
 import time
 from typing import List, Optional, Union
 
@@ -28,7 +29,7 @@ from pyrogram.session import Auth, Session
 logger = logging.getLogger(__name__)
 
 CH = 1024 * 1024                 # Telegram GetFile ka 1 chunk
-REQ_TIMEOUT = 20                 # ek chunk ka jawab itni der me na aaye -> session kharab maano
+REQ_TIMEOUT = int(os.getenv("TG_REQ_TIMEOUT", "10"))   # ek chunk ka jawab itni der me na aaye -> session kharab maano (pehle 20s tha: har atak 20s waste karta tha)
 SESSION_START_TIMEOUT = 20
 MEDIA_KINDS = ("audio", "document", "photo", "sticker", "animation", "video", "voice", "video_note")
 
